@@ -1,0 +1,23 @@
+{
+  "algorithm": "joint",
+  "budget": 40,
+  "scoring_calls": 32,
+  "best_bits": [
+    1,
+    0,
+    1,
+    1,
+    0,
+    1
+  ],
+  "best_modules": [
+    "避免碎片短句",
+    "禁止套话",
+    "对白约束",
+    "减少解释"
+  ],
+  "quality": 0.8350000000000001,
+  "cost": null,
+  "utility": 0.8350000000000001,
+  "cost_weight": 0.0
+}

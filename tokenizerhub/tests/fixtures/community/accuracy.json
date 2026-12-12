@@ -1,0 +1,201 @@
+{
+ "generated_by": "scripts/measure_accuracy.mjs",
+ "corpus_samples": 56,
+ "exact": {
+  "cl100k_base": {
+   "reference": "tiktoken 0.13.0",
+   "n": 56,
+   "agree": 56,
+   "disagree": 0,
+   "rate": 1,
+   "diffs": []
+  },
+  "o200k_base": {
+   "reference": "tiktoken 0.13.0",
+   "n": 56,
+   "agree": 56,
+   "disagree": 0,
+   "rate": 1,
+   "diffs": []
+  },
+  "gemma4": {
+   "reference": "ollama 0.20.2, model gemma4:e4b, raw prompt_eval_count",
+   "engine_adds_no_bos": true,
+   "prompt_cache_stable": true,
+   "n": 56,
+   "agree": 56,
+   "disagree": 0,
+   "rate": 1,
+   "diffs": []
+  }
+ },
+ "measured": {
+  "qwen3": {
+   "reference": "ollama 0.20.2, model qwen3:8b, raw prompt_eval_count",
+   "engine_adds_no_bos": true,
+   "prompt_cache_stable": true,
+   "n": 56,
+   "agree": 55,
+   "disagree": 1,
+   "rate": 0.9821,
+   "diffs": [
+    {
+     "sample": "nbsp_run",
+     "ours": 4,
+     "theirs": 3
+    }
+   ]
+  },
+  "gemini": {
+   "reference": "Google generativelanguage v1beta countTokens, model gemini-3-pro-preview",
+   "turn_wrapper_tokens": 1,
+   "n": 56,
+   "agree": 55,
+   "disagree": 1,
+   "rate": 0.9821,
+   "diffs": [
+    {
+     "sample": "html",
+     "ours": 32,
+     "theirs": 29
+    }
+   ]
+  },
+  "gemma4_via_google": {
+   "reference": "Google generativelanguage v1beta countTokens, model gemma-4-31b-it",
+   "n": 56,
+   "agree": 55,
+   "disagree": 1,
+   "rate": 0.9821,
+   "diffs": [
+    {
+     "sample": "html",
+     "ours": 32,
+     "theirs": 29
+    }
+   ]
+  },
+  "gemini_vs_gemma_api": {
+   "note": "Google's countTokens for Gemini 3 Pro against the same endpoint for Gemma 4. Identical counts are the evidence that Gemini 3 uses the Gemma 4 tokeniser.",
+   "identical": 56,
+   "of": 56,
+   "differences": []
+  },
+  "gemma4_local_vs_google": {
+   "note": "The two independent ground truths for Gemma 4 disagree here. Our implementation follows the local engine, so on these samples the Google number is the one we differ from, and neither can be shown correct from here.",
+   "identical": 55,
+   "of": 56,
+   "differences": [
+    {
+     "sample": "html",
+     "local_engine": 32,
+     "google_api": 29
+    }
+   ]
+  }
+ },
+ "estimate": {
+  "claude": {
+   "reference": "message.usage.output_tokens from real Claude Code transcripts, 3252 assistant messages",
+   "method": "round(1.14638 x cl100k_base)",
+   "fit": {
+    "n": 3252,
+    "slope": 1.14638,
+    "intercept": 4.13,
+    "r2": 0.98045
+   },
+   "best_k_by_median": 1.148,
+   "impossible_rows": {
+    "n": 13,
+    "rule": "output_tokens < cl100k_count / 8, which no tokeniser can produce",
+    "examples": [
+     {
+      "cl100k": 1062,
+      "output_tokens": 3
+     },
+     {
+      "cl100k": 1238,
+      "output_tokens": 6
+     },
+     {
+      "cl100k": 159,
+      "output_tokens": 1
+     }
+    ]
+   },
+   "n": 3239,
+   "median_rel_error": -0.00131,
+   "mean_rel_error": -0.00802,
+   "p05_rel_error": -0.08046,
+   "p95_rel_error": 0.03922,
+   "worst_under": -0.42033,
+   "worst_over": 0.09878,
+   "within_5pct": 0.8938,
+   "within_10pct": 0.9636,
+   "including_impossible_rows": {
+    "n": 3252,
+    "median_rel_error": -0.0012,
+    "mean_rel_error": 0.86732,
+    "p05_rel_error": -0.08046,
+    "p95_rel_error": 0.04017,
+    "worst_under": -0.42033,
+    "worst_over": 428.85714,
+    "within_5pct": 0.8902,
+    "within_10pct": 0.9597
+   },
+   "error_after_removing_measured_overhead": {
+    "n": 3239,
+    "median_rel_error": 0.00562,
+    "mean_rel_error": 0.00067,
+    "p05_rel_error": -0.05846,
+    "p95_rel_error": 0.04927,
+    "worst_under": -0.41928,
+    "worst_over": 0.10306,
+    "within_5pct": 0.8953,
+    "within_10pct": 0.9719
+   },
+   "caveats": [
+    "output_tokens includes a small per-message structural overhead, measured at 4.13 tokens by the fit, so the spread below is an upper bound on the error against the text alone.",
+    "The sample is Claude Code assistant output: English prose, code and markdown. The ratio on Chinese, Japanese or Arabic text is not measured and could differ.",
+    "Models whose reasoning is summarised rather than stored verbatim were excluded, because their output_tokens counts text the transcript does not contain."
+   ],
+   "per_model_ratios": {
+    "claude-sonnet-4-5-20250929": {
+     "n": 3252,
+     "ratio_median": 1.1478,
+     "summarised_thinking": false
+    },
+    "claude-opus-5": {
+     "n": 272,
+     "ratio_median": 1.5306,
+     "summarised_thinking": true
+    },
+    "claude-opus-4-8": {
+     "n": 216,
+     "ratio_median": 2.0559,
+     "summarised_thinking": true
+    },
+    "claude-fable-5": {
+     "n": 195,
+     "ratio_median": 1.72,
+     "summarised_thinking": true
+    },
+    "claude-haiku-4-5-20251001": {
+     "n": 8,
+     "ratio_median": 1.1291,
+     "summarised_thinking": false
+    },
+    "claude-sonnet-4-6": {
+     "n": 5,
+     "ratio_median": 0.0032,
+     "summarised_thinking": false
+    },
+    "claude-opus-4-7": {
+     "n": 2,
+     "ratio_median": 0.1538,
+     "summarised_thinking": true
+    }
+   }
+  }
+ }
+}

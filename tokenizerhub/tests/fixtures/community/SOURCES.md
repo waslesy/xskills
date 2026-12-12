@@ -1,0 +1,2 @@
+Claude fixture: https://github.com/coder/ai-tokenizer/blob/6dec6199e91498937753508c6bc46599a22a6824/src/fixtures/claude-count-tokens.json ; generator scripts/generate-claude-fixture.ts at same commit. Recorded one-user-message count_tokens; frames 7/11/6/8 for Opus 4.6/4.7/4.8/5.5, respectively. MIT.
+Gemini corpus, ground_truth_gemini.json and accuracy.json: https://github.com/JesseRWeigel/token-counter/tree/06801df76ad7e63cecb144ecbf12b3150929a068 (MIT). Gemini ground truth is already net of one turn-wrapper token. Community records, not fresh authenticated API calls.

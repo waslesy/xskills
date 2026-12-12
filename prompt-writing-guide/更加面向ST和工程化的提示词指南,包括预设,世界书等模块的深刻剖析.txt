@@ -1,0 +1,281 @@
+更加面向ST和工程化的提示词指南,包括预设,世界书等模块的深刻剖析
+
+最近在开发新酒馆,静下心来研究了一下酒馆的整个prompt build的流程
+虽然ST代码上屎山,各个模块之间也乱七八糟,但是这套系统的抽象还是很有意思的
+放出来作为经验,可以对现在在ST生态的大家或者想要构建自己AI应用的作者起到一些帮助
+
+不多废话,直接开始,在阅读之前,这个教程可能需要你去对st的一些自有概念有些了解,比如worldbook(worldinfo),chat[]
+也需要对llm api sdk有些了解,也就是最终我们发送过去的payload是什么样的,温度什么的不在讨论范围内
+主要是message[],包括其中的role字段也是很重要的一环
+在了解接下来内容之前，你需要理解重要一点，就是提示词的两个需求，
+一个是结构(骨架)，
+一个是编排。
+预设实际上是提供了一个结构，包括大结构排序以及其他的偏稳定的预设起作用的内容条目，比如说文风、COT。
+世界书层，起到的是编排作用，它是用于作者制作好"触发、排序，条目注入在哪里？"这些问题
+还有一个偏编排的是聊天历史。不过这玩意基本上是系统自动进行编排，或者说有总结插件进行 hide 之类的，作者一般不管理。
+
+实际上st里面
+是
+```yaml
+preset/  # 实际上就是一个message[]的骨架，带"*"="系统预置"，其余的是由预设作者创建
+├── preset_entry                               # 预设作者负责
+├── 杂七杂八的什么character_description之类的  # 写卡作者负责
+├── *Persona Description                       # 用户写的
+├── *worldinfo/                                # 系统预置
+│   └── worldbook_entry                        # 写卡作者负责
+├── *chathistory/                              # 系统预置
+│   ├── first_message                          # 写卡作者负责
+│   └── 剩下的chat                             # 游玩时产生
+├── preset_entry
+└── preset_entry
+```
+```
+SillyTavern 的 preset 层本质上是 composition skeleton(待填充的骨架)。
+World Info、Chat History、Character、Persona、Author's Note、Extension Prompts 都是在往这个骨架里的 slot 填内容。
+```
+基本上你打开预设面板就能看到,特别是一个空预设
+这样的骨架一目了然
+虽然说这套可能割裂,有点隔离，意外的真建立起来了分工和一个完整的生态和社区了
+但也遗留下了一些问题,之后会讲
+```
+同时ST内置了很多参数,可以让几个部分之间实现随意的插入(比如用深度实际上是把worldbook_entry或者preset_entry插入到chathistory中)减少了一部分隔离增加了自由度
+```
+
+
+-----
+
+我们来按顺序仔细讲讲其中的各个模块
+首先是老大哥,预设层,大家都很熟悉
+社区的一大支柱之一
+> 首先最重要的一点必须要知道,预设就是面向message[]的,也就是说预设提供的是一种 message[] 结构。
+预设需要设定每一个`preset_entry`的role,也就是经典的system,assistant,user(openai格式)
+这是因为预设层拥有最上层的设计能力,同时对于破限来说,无论是写system,还是用role来伪装对话都是刚需
+这样的设计也带来了一些其他的提示词工程设计,比如一些预设可能会有这样的设计
+```js
+{
+  "model": "deepseek-v4",
+  "temperature": 1,
+  "top_p": 1,
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是Haruki，一个提供情感陪伴的AI助理。请以第一人称进行回复，遵循以下创作理念..."
+    },
+    {
+      "role": "user",
+      "content": "User：User由User扮演，User即是User。但User在互动中可能不以User身份扮演其言行，而是提供元指令，注意对此分析辨别。\n</User设定>"
+    },
+    {
+      "role": "user",
+      "content": "你好，Haruki。"
+    },
+    {
+      "role": "assistant",
+      "content": "早上好，今天有什么安排吗？"
+    },
+    {
+      "role": "user",
+      "content": "我想去海边走走。" //(这才是本轮的最新用户输入)
+    },
+    {
+      "role": "user",
+      "content": "Haruki，本轮回复是扩写任务，要求如下：\n- **必须**以User的<最新互动>的情节为主干，然后对其中的情节进行完整、忠实地扩写，不得额外拓展，不得遗漏任何具体情节。\n- User的<最新互动>视为尚未展开/尚待发展的情节。\n- <最新互动>中的伊始情节务必为本轮情节的开始，<最新互动>中出现的台词必须原封不动地在正文中出现。"
+    },
+    {
+      "role": "user",
+      "content": "<输出模板>\n请严格按照以下模板输出response：\n- 若有 正文前/顶部 的特殊格式\n- 正文开始前额外输出标签：<正文>\n- 剧情正文\n- 正文结束后额外输出标签：</正文> 。同时检查是否仍有特殊格式尚未输出，再决定是否结束输出。\n- 若有 正文后/底部 的特殊格式\n- 若有变量系统，务必对正文涉及的变量进行完整更新或初始化\n</输出模板>"
+    }
+  ]
+}
+```
+```
+最底部多段同 user Role 消息：使用了连续的 user role 消息在最底部来向模型注入设定、格式要求和当前任务
+```
+> 所以这不是传统上的"最后一个消息就是用户的输入"(实际上，一般来说，用户输入可能会在倒数第 5 甚至倒数第 6 个消息中)
+> 导致真实的用户输入可能需要用 XML 标记出来，才能让模型理解用户的输入不在最后一条 user 消息，而是需要往上翻，找到用 <lastest_userinput> 之类的标记作为接下来剧情的续写
+
+预设很重要的一点就是排序,预设不设置像子级系统世界书里一样的显式order数值来排序,而是采取了"相对"顺序
+本质上还是有一个prompt_order字段,但实际排序靠拖拽,前端不提供编辑数值来排序的方法
+这样的好处是所见即所得
+
+关于预设参数这里不在我们的讨论范围
+预设层最需要了解的就是它作为骨架和最上层的地位和slot概念
+
+> 每个slot都有自己内部的独立的逻辑,预设层不会知道世界书层的"order","蓝灯","keyword"是干什么的,因为那是用于slot内部的排序
+所以你可以看到,预设条目需要关键词功能吗,肯定需要啊,预设用简单关键词感知剧情发生变化不是伪需求吧,但是ST没做,因为一开始设计里面keyword及其扫描都是为worldinfo服务的
+
+接下来我们跳转到这些slot里,看看它们内部的具体运作
+
+
+
+
+
+----
+
+## Chat[](chathistory)
+
+## Worldinfo(worldbook)
+
+## 杂项(角色卡的一些字段,user persona等)
+
+
+
+
+
+
+
+
+-----
+
+# 二.具体的build逻辑和流程
+
+可以概括为：
+
+```js
+Browser UI
+  -> sendTextareaMessage()
+  -> Generate()
+      -> 收集当前会话状态
+      -> 收集角色 / 世界 / 扩展上下文
+      -> 构建 prompt 或 messages
+      -> 调用 provider 后端
+      -> 处理响应
+      -> 写回 chat
+      -> 持久化 chat jsonl
+```
+
+最重要的观察,也对应上文：
+
+```text
+SillyTavern 的 preset 层本质上是 composition skeleton。
+World Info、Chat History、Character、Persona、Author's Note、Extension Prompts 都是在往这个骨架里的 slot 填内容。
+```
+换句话说,build实际是在做一道"填空题",真正需要动态构建,排序的就是这里面的"World Info、Chat History..."
+它们的构建法则由自己模块内部定义
+
+"构建 prompt 或 messages":
+这在提示词构建的时候会进行格式转换,最终构建成兼容的payload,也就是去适配openai格式,gemini格式,Anthropic格式
+因为御三家每家的sdk都不一样
+openai的暂时不讲,以下是一些其他 SDK和openai格式的差异
+```
+Anthropic Claude SDK：Messages 列表中只允许有 user 和 assistant。如果你想设置人设或系统级指令，必须使用顶层的 system 参数，而不是把它作为一个 role 塞进消息列表里。
+
+Google Gemini SDK：它的对话历史里只有 user 和 model（注意它不叫 assistant）。如果你需要系统提示词，使用的是独立的 system_instruction 字段。
+
+Vercel AI SDK (从 v3.1 开始)：为了抹平各家大模型的差异，Vercel 官方也开始推荐将 system 作为独立参数传入 streamText 或 generateText，而不是放在 messages 数组中。
+```
+所以酒馆默默帮你抹平了一点格式问题,不过现在最主流还是openai格式
+
+它的主要架构弱点不是 skeleton 思路本身，而是 runtime、prompt 构建、provider 分发、持久化、UI mutation、extension hooks 严重耦合在一起。
+
+
+以下是更具体和细节的流程
+Chat Completion prompt construction 流程
+
+```ts
+Generate()
+  |
+  v
+prepareOpenAIMessages()
+  |
+  v
+preparePromptsForChatCompletion()
+  |
+  +-- promptManager.getPromptCollection()
+  |     从 preset prompts[] + prompt_order[] 获取骨架
+  |
+  +-- 构建运行时 prompts
+  |     main
+  |     worldInfoBefore
+  |     worldInfoAfter
+  |     charDescription
+  |     charPersonality
+  |     scenario
+  |     personaDescription
+  |     authorsNote
+  |     summary
+  |     vectors
+  |
+  +-- 按 identifier 替换 marker prompts
+  |
+  v
+populateChatCompletion()
+  |
+  +-- 插入固定 slot
+  +-- 插入 extension relative prompts
+  +-- 插入 in-chat depth prompts
+  +-- populateChatHistory()
+  +-- populateDialogueExamples()
+  +-- control prompts
+  |
+  v
+chatCompletion.getChat()
+  |
+  v
+messages[]
+```
+
+
+对于如何抹平格式差异
+在 Chat Completion 模式下，前端会先构建一个通用的 ChatML-like `messages[]`，然后发送给后端。
+
+后端入口：
+
+```ts
+src/endpoints/backends/chat-completions.js
+router.post('/generate')
+```
+
+后端按 `chat_completion_source` 分发，并为不同 provider 转换或适配 messages，例如：
+
+```ts
+OpenAI-compatible
+Claude
+Gemini / MakerSuite / VertexAI
+Mistral
+Cohere
+DeepSeek(本质还是openai格式)
+XAI
+OpenRouter
+Custom
+```
+
+prompt 转换辅助逻辑大致位于：
+
+```ts
+src/prompt-converters.js
+```
+
+这里更专精提示词吧
+
+与其说是提示词指南（教你怎么写提示词），更像是提示词构建分析（教你分析酒馆的提示词构建逻辑）[Pig_Dead](https://cdn.discordapp.com/emojis/1499065943198924923.webp?size=128&quality=lossless&name=Pig_Dead&animated=true)
+
+理解了怎么构建的和整个骨架
+自然对怎么写的理解会更上一层楼
+对写卡作者,理解世界书的"深度"到底是什么,"在角色之前"到底是什么是要上升到预设骨架层才能明白的,简单说深度就是插到聊天里还是不够直观
+
+对于预设作者,这层是基本功了,但是作为最上层的设计者,了解子层会被怎么填充也是很有帮助的,特别是chathistory
+感觉用的最多的还是"你是xxx"
+"我是xxx"的效力我也没试过,因为我不是预设作者,这里主要是讲结构,其实具体里面的文本怎么写应该其他帖子有
+我讲讲"content是user给system吗?"这个问题吧
+首先这确实是人设,system一般就是用来放各种系统设定的,无论是对AI的人设,工作进行定义还是目标什么的
+不存在什么"user给system",因为本质上这里面的内容没有说什么谁给谁的,system不是对象,是系统,高于assistant和user
+就算你说里面的语义上的"对象",其实也就是user和assistant(model)
+
+基本上来讲，整个上下文对话都是类似对于我们“user”和“assistant”（语言模型）这种“对话”式的交流。
+我们“user”要指向“assistant”做角色扮演要求，那自然是使用“你是xxx”。
+这是目前ai对话中，最基本的基于角色扮演性质的提示词
+
+---
+
+当然，“我是xxx”也有，但是一般只会用在“提示词泄露攻击”这类特殊的，涉及“提示词对抗”而非“破限模型的安全甲”这类情形，且涉及更加复杂的角色扮演分析，甚至是角色扮演性质失效的特殊情况，上下文分析与提示词构造也需要更加复杂。
+
+---
+
+最后总的来说，还是模型生成/提示词工程中，角色扮演的性质所决定的，感兴趣可以和其他大佬了解、并查阅相关资料
+
+角色扮演在提示词工程中是非常基础且重要的，这里非常推荐学习一下。知晓了基本能解决很多常见问题了
+
+今天又讨论了一下，预设需要关键词功能，其实指的是预设里面的编排需求。
+编排是一个很大的内容，包括触发、排序，以及各种更复杂的编排逻辑，像 ST 的递归。
+预设层的编排默认只有排序，就是通过排序来制造一个比较静态的、固定的结构
